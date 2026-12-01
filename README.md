@@ -140,7 +140,7 @@ cd openhtmltopdf
 bundle install
 
 # Rebuild the Java runner (only needed when java/ changes)
-cd java && mvn clean package && cp target/openhtmltopdf-runner-0.1.0-jar-with-dependencies.jar ../lib/openhtmltopdf/java/ && cd ..
+cd java && mvn clean package && cp target/openhtmltopdf-runner-0.2.0-jar-with-dependencies.jar ../lib/openhtmltopdf/java/ && cd ..
 
 bundle exec rspec                 # all tests
 bundle exec rspec --tag ~integration   # Ruby-only tests, no Java needed
@@ -151,8 +151,8 @@ ruby -Ilib gem_test.rb            # manual smoke test, writes gem-test.pdf
 
 ```bash
 gem build openhtmltopdf.gemspec
-gem contents ./openhtmltopdf-0.1.0.gem | grep jar   # confirm runner is packaged
-gem install ./openhtmltopdf-0.1.0.gem
+gem contents ./openhtmltopdf-0.2.0.gem | grep jar   # confirm runner is packaged
+gem install ./openhtmltopdf-0.2.0.gem
 ruby -e 'require "openhtmltopdf"; puts OpenHtmlToPdf.java_jar'
 ```
 
@@ -186,7 +186,8 @@ The runner (`java -jar runner.jar <input.html> <output.pdf> [base-uri]`):
 1. Reads the HTML input.
 2. Resolves the base URI (the optional third argument, otherwise the HTML file's directory).
 3. Registers the embedded fonts.
-4. Renders the document with OpenHTMLtoPDF in PDF/UA mode.
+4. Generates a PDF outline (bookmarks) from `h1`-`h6` headings, nested by level.
+5. Renders the document with OpenHTMLtoPDF in PDF/UA mode.
 
 ## License
 

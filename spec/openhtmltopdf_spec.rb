@@ -53,6 +53,25 @@ RSpec.describe OpenHtmlToPdf do
       end
     end
 
+    it "writes a PDF outline (bookmarks) generated from headings" do
+      Dir.mktmpdir do |dir|
+        out = File.join(dir, "bookmarks.pdf")
+        html = <<~HTML
+          <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Doc</title></head>
+          <body><h1>Chapter</h1><h2>Section</h2><h3>Detail</h3><h1>Next</h1></body></html>
+        HTML
+        OpenHtmlToPdf.render(html, output: out)
+
+        expect(File.binread(out)).to include("/Outlines")
+
+        # Titles live in compressed object streams; inspect them with qpdf when available.
+        skip "qpdf not installed" unless system("which qpdf > /dev/null 2>&1")
+        expanded = `qpdf --qdf --object-streams=disable #{out} -`
+        expect(expanded).to include("/Title (Chapter)")
+        expect(expanded).to include("/Title (Next)")
+      end
+    end
+
     it "raises OpenHtmlToPdf::Error when the runner fails" do
       Dir.mktmpdir do |dir|
         bad = OpenHtmlToPdf::Renderer.new(java_jar: File.join(dir, "missing.jar"))

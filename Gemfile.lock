@@ -1,7 +1,7 @@
 PATH
   remote: .
   specs:
-    openhtmltopdf (0.1.0)
+    openhtmltopdf (0.2.0)
 
 GEM
   remote: https://rubygems.org/
@@ -62,7 +62,7 @@ CHECKSUMS
   erb (6.0.4)
   io-console (0.8.2)
   irb (1.18.0)
-  openhtmltopdf (0.1.0)
+  openhtmltopdf (0.2.0)
   pp (0.6.3)
   prettyprint (0.2.0)
   prism (1.9.0)

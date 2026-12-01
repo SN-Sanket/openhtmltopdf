@@ -4,7 +4,7 @@ require "fileutils"
 
 gem_root = File.expand_path("../..", __dir__)
 java_dir = File.join(gem_root, "java")
-jar_name = "openhtmltopdf-runner-0.1.0-jar-with-dependencies.jar"
+jar_name = "openhtmltopdf-runner-0.2.0-jar-with-dependencies.jar"
 out_dir  = File.join(gem_root, "lib", "openhtmltopdf", "java")
 
 mvn = ENV.fetch("MVN", "mvn")

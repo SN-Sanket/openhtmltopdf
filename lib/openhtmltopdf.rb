@@ -8,7 +8,7 @@ module OpenHtmlToPdf
   end
 
   JAVA_JAR = File.expand_path(
-    "openhtmltopdf/java/openhtmltopdf-runner-0.1.0-jar-with-dependencies.jar",
+    "openhtmltopdf/java/openhtmltopdf-runner-0.2.0-jar-with-dependencies.jar",
     __dir__
   )
 

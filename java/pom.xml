@@ -10,7 +10,7 @@
 
   <groupId>com.cureus</groupId>
   <artifactId>openhtmltopdf-runner</artifactId>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
 
   <properties>
     <maven.compiler.source>11</maven.compiler.source>
