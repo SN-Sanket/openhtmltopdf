@@ -20,6 +20,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class PdfRenderer {
 
@@ -36,6 +38,160 @@ public class PdfRenderer {
 
     private static final String BOLD_FONT =
         "/fonts/myriadprobold.ttf";
+
+    /**
+     * Fallback fonts for Indian languages and scripts. Each font is
+     * registered under its own family name; the renderer uses them
+     * automatically for any character that the primary font lacks.
+     */
+    private static final String[][] FALLBACK_FONTS = {
+        // { resource, family }
+        { "/fonts/NotoSansDevanagari-Regular.ttf", "Noto Sans Devanagari" }, // Hindi, Marathi, Nepali, Sanskrit, Konkani, Maithili, Dogri, Bodo
+        { "/fonts/NotoSansBengali-Regular.ttf", "Noto Sans Bengali" },       // Bengali, Assamese
+        { "/fonts/NotoSansGujarati-Regular.ttf", "Noto Sans Gujarati" },     // Gujarati
+        { "/fonts/NotoSansGurmukhi-Regular.ttf", "Noto Sans Gurmukhi" },     // Punjabi
+        { "/fonts/NotoSansOriya-Regular.ttf", "Noto Sans Oriya" },           // Odia
+        { "/fonts/NotoSansTamil-Regular.ttf", "Noto Sans Tamil" },           // Tamil
+        { "/fonts/NotoSansTelugu-Regular.ttf", "Noto Sans Telugu" },         // Telugu
+        { "/fonts/NotoSansKannada-Regular.ttf", "Noto Sans Kannada" },       // Kannada
+        { "/fonts/NotoSansMalayalam-Regular.ttf", "Noto Sans Malayalam" },   // Malayalam
+        { "/fonts/NotoSansArabic-Regular.ttf", "Noto Sans Arabic" },         // Urdu, Sindhi, Kashmiri
+        { "/fonts/NotoSansOlChiki-Regular.ttf", "Noto Sans Ol Chiki" },      // Santali
+        { "/fonts/NotoSansMeeteiMayek-Regular.ttf", "Noto Sans Meetei Mayek" }, // Manipuri (Meitei)
+        { "/fonts/NotoSans-Regular.ttf", "Noto Sans" }, // Greek, Cyrillic, extended Latin
+        { "/fonts/NotoSansAdlam-Regular.ttf", "Noto Sans Adlam" },
+        { "/fonts/NotoSansAnatolianhieroglyphs-Regular.ttf", "Noto Sans Anatolian Hieroglyphs" },
+        { "/fonts/NotoSansArmenian-Regular.ttf", "Noto Sans Armenian" },
+        { "/fonts/NotoSansAvestan-Regular.ttf", "Noto Sans Avestan" },
+        { "/fonts/NotoSansBalinese-Regular.ttf", "Noto Sans Balinese" },
+        { "/fonts/NotoSansBamum-Regular.ttf", "Noto Sans Bamum" },
+        { "/fonts/NotoSansBassavah-Regular.ttf", "Noto Sans Bassa Vah" },
+        { "/fonts/NotoSansBatak-Regular.ttf", "Noto Sans Batak" },
+        { "/fonts/NotoSansBhaiksuki-Regular.ttf", "Noto Sans Bhaiksuki" },
+        { "/fonts/NotoSansBrahmi-Regular.ttf", "Noto Sans Brahmi" },
+        { "/fonts/NotoSansBuginese-Regular.ttf", "Noto Sans Buginese" },
+        { "/fonts/NotoSansBuhid-Regular.ttf", "Noto Sans Buhid" },
+        { "/fonts/NotoSansCanadianaboriginal-Regular.ttf", "Noto Sans Canadian Aboriginal" },
+        { "/fonts/NotoSansCarian-Regular.ttf", "Noto Sans Carian" },
+        { "/fonts/NotoSansCaucasianalbanian-Regular.ttf", "Noto Sans Caucasian Albanian" },
+        { "/fonts/NotoSansChakma-Regular.ttf", "Noto Sans Chakma" },
+        { "/fonts/NotoSansCham-Regular.ttf", "Noto Sans Cham" },
+        { "/fonts/NotoSansCherokee-Regular.ttf", "Noto Sans Cherokee" },
+        { "/fonts/NotoSansChorasmian-Regular.ttf", "Noto Sans Chorasmian" },
+        { "/fonts/NotoSansCoptic-Regular.ttf", "Noto Sans Coptic" },
+        { "/fonts/NotoSansCuneiform-Regular.ttf", "Noto Sans Cuneiform" },
+        { "/fonts/NotoSansCypriot-Regular.ttf", "Noto Sans Cypriot" },
+        { "/fonts/NotoSansDeseret-Regular.ttf", "Noto Sans Deseret" },
+        { "/fonts/NotoSansDuployan-Regular.ttf", "Noto Sans Duployan" },
+        { "/fonts/NotoSansEgyptianhieroglyphs-Regular.ttf", "Noto Sans Egyptian Hieroglyphs" },
+        { "/fonts/NotoSansElbasan-Regular.ttf", "Noto Sans Elbasan" },
+        { "/fonts/NotoSansElymaic-Regular.ttf", "Noto Sans Elymaic" },
+        { "/fonts/NotoSansEthiopic-Regular.ttf", "Noto Sans Ethiopic" },
+        { "/fonts/NotoSansGeorgian-Regular.ttf", "Noto Sans Georgian" },
+        { "/fonts/NotoSansGlagolitic-Regular.ttf", "Noto Sans Glagolitic" },
+        { "/fonts/NotoSansGothic-Regular.ttf", "Noto Sans Gothic" },
+        { "/fonts/NotoSansGrantha-Regular.ttf", "Noto Sans Grantha" },
+        { "/fonts/NotoSansGunjalagondi-Regular.ttf", "Noto Sans Gunjala Gondi" },
+        { "/fonts/NotoSansHanifirohingya-Regular.ttf", "Noto Sans Hanifi Rohingya" },
+        { "/fonts/NotoSansHanunoo-Regular.ttf", "Noto Sans Hanunoo" },
+        { "/fonts/NotoSansHatran-Regular.ttf", "Noto Sans Hatran" },
+        { "/fonts/NotoSansHebrew-Regular.ttf", "Noto Sans Hebrew" },
+        { "/fonts/NotoSansImperialaramaic-Regular.ttf", "Noto Sans Imperial Aramaic" },
+        { "/fonts/NotoSansIndicsiyaqnumbers-Regular.ttf", "Noto Sans Indic Siyaq Numbers" },
+        { "/fonts/NotoSansInscriptionalpahlavi-Regular.ttf", "Noto Sans Inscriptional Pahlavi" },
+        { "/fonts/NotoSansInscriptionalparthian-Regular.ttf", "Noto Sans Inscriptional Parthian" },
+        { "/fonts/NotoSansJP-Regular.ttf", "Noto Sans JP" },
+        { "/fonts/NotoSansJavanese-Regular.ttf", "Noto Sans Javanese" },
+        { "/fonts/NotoSansKR-Regular.ttf", "Noto Sans KR" },
+        { "/fonts/NotoSansKaithi-Regular.ttf", "Noto Sans Kaithi" },
+        { "/fonts/NotoSansKawi-Regular.ttf", "Noto Sans Kawi" },
+        { "/fonts/NotoSansKayahli-Regular.ttf", "Noto Sans Kayah Li" },
+        { "/fonts/NotoSansKharoshthi-Regular.ttf", "Noto Sans Kharoshthi" },
+        { "/fonts/NotoSansKhmer-Regular.ttf", "Noto Sans Khmer" },
+        { "/fonts/NotoSansKhojki-Regular.ttf", "Noto Sans Khojki" },
+        { "/fonts/NotoSansKhudawadi-Regular.ttf", "Noto Sans Khudawadi" },
+        { "/fonts/NotoSansLao-Regular.ttf", "Noto Sans Lao" },
+        { "/fonts/NotoSansLepcha-Regular.ttf", "Noto Sans Lepcha" },
+        { "/fonts/NotoSansLimbu-Regular.ttf", "Noto Sans Limbu" },
+        { "/fonts/NotoSansLineara-Regular.ttf", "Noto Sans Linear A" },
+        { "/fonts/NotoSansLinearb-Regular.ttf", "Noto Sans Linear B" },
+        { "/fonts/NotoSansLisu-Regular.ttf", "Noto Sans Lisu" },
+        { "/fonts/NotoSansLycian-Regular.ttf", "Noto Sans Lycian" },
+        { "/fonts/NotoSansLydian-Regular.ttf", "Noto Sans Lydian" },
+        { "/fonts/NotoSansMahajani-Regular.ttf", "Noto Sans Mahajani" },
+        { "/fonts/NotoSansMandaic-Regular.ttf", "Noto Sans Mandaic" },
+        { "/fonts/NotoSansManichaean-Regular.ttf", "Noto Sans Manichaean" },
+        { "/fonts/NotoSansMasaramgondi-Regular.ttf", "Noto Sans Masaram Gondi" },
+        { "/fonts/NotoSansMayannumerals-Regular.ttf", "Noto Sans Mayan Numerals" },
+        { "/fonts/NotoSansMedefaidrin-Regular.ttf", "Noto Sans Medefaidrin" },
+        { "/fonts/NotoSansMeroitic-Regular.ttf", "Noto Sans Meroitic" },
+        { "/fonts/NotoSansMiao-Regular.ttf", "Noto Sans Miao" },
+        { "/fonts/NotoSansModi-Regular.ttf", "Noto Sans Modi" },
+        { "/fonts/NotoSansMongolian-Regular.ttf", "Noto Sans Mongolian" },
+        { "/fonts/NotoSansMro-Regular.ttf", "Noto Sans Mro" },
+        { "/fonts/NotoSansMultani-Regular.ttf", "Noto Sans Multani" },
+        { "/fonts/NotoSansMyanmar-Regular.ttf", "Noto Sans Myanmar" },
+        { "/fonts/NotoSansNabataean-Regular.ttf", "Noto Sans Nabataean" },
+        { "/fonts/NotoSansNagmundari-Regular.ttf", "Noto Sans Nag Mundari" },
+        { "/fonts/NotoSansNandinagari-Regular.ttf", "Noto Sans Nandinagari" },
+        { "/fonts/NotoSansNewa-Regular.ttf", "Noto Sans Newa" },
+        { "/fonts/NotoSansNewtailue-Regular.ttf", "Noto Sans New Tai Lue" },
+        { "/fonts/NotoSansNko-Regular.ttf", "Noto Sans NKo" },
+        { "/fonts/NotoSansNushu-Regular.ttf", "Noto Sans Nushu" },
+        { "/fonts/NotoSansOgham-Regular.ttf", "Noto Sans Ogham" },
+        { "/fonts/NotoSansOldhungarian-Regular.ttf", "Noto Sans Old Hungarian" },
+        { "/fonts/NotoSansOlditalic-Regular.ttf", "Noto Sans Old Italic" },
+        { "/fonts/NotoSansOldnortharabian-Regular.ttf", "Noto Sans Old North Arabian" },
+        { "/fonts/NotoSansOldpermic-Regular.ttf", "Noto Sans Old Permic" },
+        { "/fonts/NotoSansOldpersian-Regular.ttf", "Noto Sans Old Persian" },
+        { "/fonts/NotoSansOldsogdian-Regular.ttf", "Noto Sans Old Sogdian" },
+        { "/fonts/NotoSansOldsoutharabian-Regular.ttf", "Noto Sans Old South Arabian" },
+        { "/fonts/NotoSansOldturkic-Regular.ttf", "Noto Sans Old Turkic" },
+        { "/fonts/NotoSansOsage-Regular.ttf", "Noto Sans Osage" },
+        { "/fonts/NotoSansOsmanya-Regular.ttf", "Noto Sans Osmanya" },
+        { "/fonts/NotoSansPahawhhmong-Regular.ttf", "Noto Sans Pahawh Hmong" },
+        { "/fonts/NotoSansPalmyrene-Regular.ttf", "Noto Sans Palmyrene" },
+        { "/fonts/NotoSansPaucinhau-Regular.ttf", "Noto Sans Pau Cin Hau" },
+        { "/fonts/NotoSansPhagspa-Regular.ttf", "Noto Sans Phags Pa" },
+        { "/fonts/NotoSansPhoenician-Regular.ttf", "Noto Sans Phoenician" },
+        { "/fonts/NotoSansPsalterpahlavi-Regular.ttf", "Noto Sans Psalter Pahlavi" },
+        { "/fonts/NotoSansRejang-Regular.ttf", "Noto Sans Rejang" },
+        { "/fonts/NotoSansRunic-Regular.ttf", "Noto Sans Runic" },
+        { "/fonts/NotoSansSC-Regular.ttf", "Noto Sans SC" },
+        { "/fonts/NotoSansSamaritan-Regular.ttf", "Noto Sans Samaritan" },
+        { "/fonts/NotoSansSaurashtra-Regular.ttf", "Noto Sans Saurashtra" },
+        { "/fonts/NotoSansSharada-Regular.ttf", "Noto Sans Sharada" },
+        { "/fonts/NotoSansShavian-Regular.ttf", "Noto Sans Shavian" },
+        { "/fonts/NotoSansSiddham-Regular.ttf", "Noto Sans Siddham" },
+        { "/fonts/NotoSansSignwriting-Regular.ttf", "Noto Sans SignWriting" },
+        { "/fonts/NotoSansSinhala-Regular.ttf", "Noto Sans Sinhala" },
+        { "/fonts/NotoSansSogdian-Regular.ttf", "Noto Sans Sogdian" },
+        { "/fonts/NotoSansSorasompeng-Regular.ttf", "Noto Sans Sora Sompeng" },
+        { "/fonts/NotoSansSoyombo-Regular.ttf", "Noto Sans Soyombo" },
+        { "/fonts/NotoSansSundanese-Regular.ttf", "Noto Sans Sundanese" },
+        { "/fonts/NotoSansSunuwar-Regular.ttf", "Noto Sans Sunuwar" },
+        { "/fonts/NotoSansSylotinagri-Regular.ttf", "Noto Sans Syloti Nagri" },
+        { "/fonts/NotoSansSyriac-Regular.ttf", "Noto Sans Syriac" },
+        { "/fonts/NotoSansTC-Regular.ttf", "Noto Sans TC" },
+        { "/fonts/NotoSansTagalog-Regular.ttf", "Noto Sans Tagalog" },
+        { "/fonts/NotoSansTagbanwa-Regular.ttf", "Noto Sans Tagbanwa" },
+        { "/fonts/NotoSansTaile-Regular.ttf", "Noto Sans Tai Le" },
+        { "/fonts/NotoSansTaitham-Regular.ttf", "Noto Sans Tai Tham" },
+        { "/fonts/NotoSansTaiviet-Regular.ttf", "Noto Sans Tai Viet" },
+        { "/fonts/NotoSansTakri-Regular.ttf", "Noto Sans Takri" },
+        { "/fonts/NotoSansTangsa-Regular.ttf", "Noto Sans Tangsa" },
+        { "/fonts/NotoSansThaana-Regular.ttf", "Noto Sans Thaana" },
+        { "/fonts/NotoSansThai-Regular.ttf", "Noto Sans Thai" },
+        { "/fonts/NotoSansTifinagh-Regular.ttf", "Noto Sans Tifinagh" },
+        { "/fonts/NotoSansTirhuta-Regular.ttf", "Noto Sans Tirhuta" },
+        { "/fonts/NotoSansUgaritic-Regular.ttf", "Noto Sans Ugaritic" },
+        { "/fonts/NotoSansVai-Regular.ttf", "Noto Sans Vai" },
+        { "/fonts/NotoSansVithkuqi-Regular.ttf", "Noto Sans Vithkuqi" },
+        { "/fonts/NotoSansWancho-Regular.ttf", "Noto Sans Wancho" },
+        { "/fonts/NotoSansWarangciti-Regular.ttf", "Noto Sans Warang Citi" },
+        { "/fonts/NotoSansYi-Regular.ttf", "Noto Sans Yi" },
+        { "/fonts/NotoSansZanabazarsquare-Regular.ttf", "Noto Sans Zanabazar Square" },
+    };
 
     private static final String HEADING_TAGS = "h1h2h3h4h5h6";
 
@@ -192,12 +348,37 @@ public class PdfRenderer {
 
                 .toStream(outputStream);
 
+            registerFallbackFonts(builder);
+
             builder.run();
         }
 
         System.out.println(
             "PDF generated successfully."
         );
+    }
+
+    /**
+     * Registers the Indian-script fallback fonts with the builder.
+     */
+    private static void registerFallbackFonts(PdfRendererBuilder builder)
+        throws Exception {
+
+        for (String[] font : FALLBACK_FONTS) {
+            File file = extractFont(font[0]);
+
+            System.out.println(
+                "Fallback font : " + font[1]
+            );
+
+            builder.useFont(
+                file,
+                font[1],
+                400,
+                PdfRendererBuilder.FontStyle.NORMAL,
+                true
+            );
+        }
     }
 
     /**
@@ -266,7 +447,94 @@ public class PdfRenderer {
             "Bookmarks  : " + count
         );
 
+        addFallbackFontFamilies(document);
+
         builder.withW3cDocument(document, baseUri);
+    }
+
+    /**
+     * Makes every font declaration in the document fall back to the
+     * Indian-script fonts. A base rule for html/body is added, and the
+     * fallback families are appended to each existing font-family
+     * declaration (in style elements and style attributes), so text in
+     * any supported script renders without the author listing the fonts.
+     */
+    static void addFallbackFontFamilies(Document document) {
+        StringBuilder list = new StringBuilder(
+            "\"" + FONT_FAMILY + "\""
+        );
+        for (String[] font : FALLBACK_FONTS) {
+            list.append(", \"").append(font[1]).append('"');
+        }
+        String families = list.toString();
+
+        Element root = document.getDocumentElement();
+        if (root == null) {
+            return;
+        }
+
+        NodeList styles = root.getElementsByTagName("*");
+        for (int i = 0; i < styles.getLength(); i++) {
+            Element element = (Element) styles.item(i);
+            String local = element.getLocalName() != null
+                ? element.getLocalName()
+                : element.getTagName();
+
+            if (local.equalsIgnoreCase("style")) {
+                element.setTextContent(
+                    appendFontFamilies(element.getTextContent(), families)
+                );
+            }
+
+            if (element.hasAttribute("style")) {
+                element.setAttribute(
+                    "style",
+                    appendFontFamilies(
+                        element.getAttribute("style"), families
+                    )
+                );
+            }
+        }
+
+        Element head = firstChildElement(root, "head");
+        if (head != null) {
+            Element style = createElement(
+                document, root.getNamespaceURI(), "style"
+            );
+            style.setTextContent(
+                "html, body { font-family: " + families + "; }"
+            );
+            head.insertBefore(style, head.getFirstChild());
+        }
+    }
+
+    private static final Pattern FONT_FAMILY_DECLARATION =
+        Pattern.compile("(font-family\\s*:)([^;}!]*)(!\\s*important)?");
+
+    /**
+     * Appends the fallback families to each font-family declaration in
+     * the given CSS text.
+     */
+    static String appendFontFamilies(String css, String families) {
+        Matcher matcher = FONT_FAMILY_DECLARATION.matcher(css);
+        StringBuilder out = new StringBuilder();
+
+        while (matcher.find()) {
+            String value = matcher.group(2).trim();
+            String important = matcher.group(3) == null
+                ? ""
+                : " " + matcher.group(3);
+
+            String replacement = matcher.group(1) + " " + value + ", " +
+                families + important;
+
+            matcher.appendReplacement(
+                out, Matcher.quoteReplacement(replacement)
+            );
+        }
+        matcher.appendTail(out);
+
+        return out.toString();
     }
 
     /**
