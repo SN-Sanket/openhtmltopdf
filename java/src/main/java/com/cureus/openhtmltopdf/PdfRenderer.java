@@ -19,6 +19,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class PdfRenderer {
 
@@ -35,6 +37,27 @@ public class PdfRenderer {
 
     private static final String BOLD_FONT =
         "/fonts/myriadprobold.ttf";
+
+    /**
+     * Fallback fonts for Indian languages and scripts. Each font is
+     * registered under its own family name; the renderer uses them
+     * automatically for any character that the primary font lacks.
+     */
+    private static final String[][] FALLBACK_FONTS = {
+        // { resource, family }
+        { "/fonts/NotoSansDevanagari-Regular.ttf", "Noto Sans Devanagari" }, // Hindi, Marathi, Nepali, Sanskrit, Konkani, Maithili, Dogri, Bodo
+        { "/fonts/NotoSansBengali-Regular.ttf", "Noto Sans Bengali" },       // Bengali, Assamese
+        { "/fonts/NotoSansGujarati-Regular.ttf", "Noto Sans Gujarati" },     // Gujarati
+        { "/fonts/NotoSansGurmukhi-Regular.ttf", "Noto Sans Gurmukhi" },     // Punjabi
+        { "/fonts/NotoSansOriya-Regular.ttf", "Noto Sans Oriya" },           // Odia
+        { "/fonts/NotoSansTamil-Regular.ttf", "Noto Sans Tamil" },           // Tamil
+        { "/fonts/NotoSansTelugu-Regular.ttf", "Noto Sans Telugu" },         // Telugu
+        { "/fonts/NotoSansKannada-Regular.ttf", "Noto Sans Kannada" },       // Kannada
+        { "/fonts/NotoSansMalayalam-Regular.ttf", "Noto Sans Malayalam" },   // Malayalam
+        { "/fonts/NotoSansArabic-Regular.ttf", "Noto Sans Arabic" },         // Urdu, Sindhi, Kashmiri
+        { "/fonts/NotoSansOlChiki-Regular.ttf", "Noto Sans Ol Chiki" },      // Santali
+        { "/fonts/NotoSansMeeteiMayek-Regular.ttf", "Noto Sans Meetei Mayek" }, // Manipuri (Meitei)
+    };
 
     private static final String HEADING_TAGS = "h1h2h3h4h5h6";
 
@@ -181,12 +204,37 @@ public class PdfRenderer {
 
                 .toStream(outputStream);
 
+            registerFallbackFonts(builder);
+
             builder.run();
         }
 
         System.out.println(
             "PDF generated successfully."
         );
+    }
+
+    /**
+     * Registers the Indian-script fallback fonts with the builder.
+     */
+    private static void registerFallbackFonts(PdfRendererBuilder builder)
+        throws Exception {
+
+        for (String[] font : FALLBACK_FONTS) {
+            File file = extractFont(font[0]);
+
+            System.out.println(
+                "Fallback font : " + font[1]
+            );
+
+            builder.useFont(
+                file,
+                font[1],
+                400,
+                PdfRendererBuilder.FontStyle.NORMAL,
+                true
+            );
+        }
     }
 
     /**
@@ -229,7 +277,94 @@ public class PdfRenderer {
             "Bookmarks  : " + count
         );
 
+        addFallbackFontFamilies(document);
+
         builder.withW3cDocument(document, baseUri);
+    }
+
+    /**
+     * Makes every font declaration in the document fall back to the
+     * Indian-script fonts. A base rule for html/body is added, and the
+     * fallback families are appended to each existing font-family
+     * declaration (in style elements and style attributes), so text in
+     * any supported script renders without the author listing the fonts.
+     */
+    static void addFallbackFontFamilies(Document document) {
+        StringBuilder list = new StringBuilder(
+            "\"" + FONT_FAMILY + "\""
+        );
+        for (String[] font : FALLBACK_FONTS) {
+            list.append(", \"").append(font[1]).append('"');
+        }
+        String families = list.toString();
+
+        Element root = document.getDocumentElement();
+        if (root == null) {
+            return;
+        }
+
+        NodeList styles = root.getElementsByTagName("*");
+        for (int i = 0; i < styles.getLength(); i++) {
+            Element element = (Element) styles.item(i);
+            String local = element.getLocalName() != null
+                ? element.getLocalName()
+                : element.getTagName();
+
+            if (local.equalsIgnoreCase("style")) {
+                element.setTextContent(
+                    appendFontFamilies(element.getTextContent(), families)
+                );
+            }
+
+            if (element.hasAttribute("style")) {
+                element.setAttribute(
+                    "style",
+                    appendFontFamilies(
+                        element.getAttribute("style"), families
+                    )
+                );
+            }
+        }
+
+        Element head = firstChildElement(root, "head");
+        if (head != null) {
+            Element style = createElement(
+                document, root.getNamespaceURI(), "style"
+            );
+            style.setTextContent(
+                "html, body { font-family: " + families + "; }"
+            );
+            head.insertBefore(style, head.getFirstChild());
+        }
+    }
+
+    private static final Pattern FONT_FAMILY_DECLARATION =
+        Pattern.compile("(font-family\\s*:)([^;}!]*)(!\\s*important)?");
+
+    /**
+     * Appends the fallback families to each font-family declaration in
+     * the given CSS text.
+     */
+    static String appendFontFamilies(String css, String families) {
+        Matcher matcher = FONT_FAMILY_DECLARATION.matcher(css);
+        StringBuilder out = new StringBuilder();
+
+        while (matcher.find()) {
+            String value = matcher.group(2).trim();
+            String important = matcher.group(3) == null
+                ? ""
+                : " " + matcher.group(3);
+
+            String replacement = matcher.group(1) + " " + value + ", " +
+                families + important;
+
+            matcher.appendReplacement(
+                out, Matcher.quoteReplacement(replacement)
+            );
+        }
+        matcher.appendTail(out);
+
+        return out.toString();
     }
 
     /**
