@@ -1,6 +1,7 @@
 package com.cureus.openhtmltopdf;
 
 import com.openhtmltopdf.pdfboxout.PdfRendererBuilder;
+import com.openhtmltopdf.svgsupport.BatikSVGDrawer;
 import javax.xml.parsers.DocumentBuilderFactory;
 
 import org.w3c.dom.Document;
@@ -144,7 +145,17 @@ public class PdfRenderer {
 
             useContent(builder, html, baseUri);
 
+            // Embeds SVG supplied in the HTML (inline <svg> or <img src="*.svg">)
+            // as vector graphics. Scripts and remote resource requests stay off,
+            // so no SVG content is fetched from the network.
             builder
+                .useSVGDrawer(
+                    new BatikSVGDrawer(
+                        BatikSVGDrawer.SvgScriptMode.SECURE,
+                        BatikSVGDrawer.SvgExternalResourceMode.SECURE
+                    )
+                )
+
                 .useFont(
                     lightFont,
                     FONT_FAMILY,
@@ -190,6 +201,30 @@ public class PdfRenderer {
     }
 
     /**
+     * Inserts a {@code <style>} element into {@code <head>} that makes
+     * MyriadPro the default font. Author styles still take precedence.
+     */
+    static void addDefaultFont(Document document) {
+        Element root = document.getDocumentElement();
+        if (root == null) {
+            return;
+        }
+
+        Element head = firstChildElement(root, "head");
+        if (head == null) {
+            return;
+        }
+
+        String ns = root.getNamespaceURI();
+        Element style = createElement(document, ns, "style");
+        style.setAttribute("type", "text/css");
+        style.setTextContent(
+            "html, body { font-family: " + FONT_FAMILY + "; }"
+        );
+        head.appendChild(style);
+    }
+
+    /**
      * Sets the document on the builder. When the HTML can be parsed, a
      * PDF outline (bookmarks) is generated from its h1-h6 headings.
      * Otherwise the HTML is handed to the renderer unchanged.
@@ -222,6 +257,8 @@ public class PdfRenderer {
             builder.withHtmlContent(html, baseUri);
             return;
         }
+
+        addDefaultFont(document);
 
         int count = addBookmarks(document);
 
